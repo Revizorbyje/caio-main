@@ -10,9 +10,9 @@ import {
 } from './_generated/server'
 import { internal } from './_generated/api'
 import { rag, workspaceNamespace } from './rag'
-import { requireUser } from './lib/auth'
 import { now, uuid } from './lib/ids'
-import { requireRole } from './lib/rbac'
+import { invalidateCurrentAudits } from './lib/audits'
+import { requireWorkspaceRole } from './lib/rbac'
 
 // Documents written on the platform (markdown, with images stored in Convex
 // file storage). Saved notes are indexed into the workspace RAG namespace so
@@ -21,8 +21,7 @@ import { requireRole } from './lib/rbac'
 export const list = query({
   args: { workspaceId: v.id('workspaces') },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'member')
+    await requireWorkspaceRole(ctx, args.workspaceId, 'member')
 
     const notes = await ctx.db
       .query('notes')
@@ -46,10 +45,9 @@ export const list = query({
 export const get = query({
   args: { noteId: v.id('notes') },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
     const note = await ctx.db.get(args.noteId)
     if (!note) return null
-    await requireRole(ctx, note.workspaceId, user._id, 'member')
+    await requireWorkspaceRole(ctx, note.workspaceId, 'member')
     return note
   },
 })
@@ -61,8 +59,7 @@ export const create = mutation({
     content: v.string(),
   },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'admin')
+    const { user } = await requireWorkspaceRole(ctx, args.workspaceId, 'admin')
 
     const timestamp = now()
     const noteId = await ctx.db.insert('notes', {
@@ -88,10 +85,9 @@ export const update = mutation({
     content: v.string(),
   },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
     const note = await ctx.db.get(args.noteId)
     if (!note) throw new Error('Document not found')
-    await requireRole(ctx, note.workspaceId, user._id, 'admin')
+    await requireWorkspaceRole(ctx, note.workspaceId, 'admin')
 
     await ctx.db.patch(args.noteId, {
       title: args.title.trim() || 'Untitled document',
@@ -108,10 +104,9 @@ export const update = mutation({
 export const remove = mutation({
   args: { noteId: v.id('notes') },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
     const note = await ctx.db.get(args.noteId)
     if (!note) return
-    await requireRole(ctx, note.workspaceId, user._id, 'admin')
+    await requireWorkspaceRole(ctx, note.workspaceId, 'admin')
 
     if (note.ragEntryId) {
       await rag.deleteAsync(ctx, { entryId: note.ragEntryId as EntryId })
@@ -125,8 +120,7 @@ export const remove = mutation({
 export const generateImageUploadUrl = mutation({
   args: { workspaceId: v.id('workspaces') },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'admin')
+    await requireWorkspaceRole(ctx, args.workspaceId, 'admin')
 
     return await ctx.storage.generateUploadUrl()
   },
@@ -138,8 +132,7 @@ export const resolveImageUrl = mutation({
     storageId: v.id('_storage'),
   },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'admin')
+    await requireWorkspaceRole(ctx, args.workspaceId, 'admin')
 
     const url = await ctx.storage.getUrl(args.storageId)
     if (!url) throw new Error('Uploaded image was not found')
@@ -169,17 +162,7 @@ export const internalMarkIndexed = internalMutation({
 
     // New written content invalidates current audit versions, same as a
     // freshly processed upload.
-    const currentAudits = await ctx.db
-      .query('auditVersions')
-      .withIndex('by_workspace_status', (q) =>
-        q.eq('workspaceId', note.workspaceId).eq('status', 'current'),
-      )
-      .take(100)
-    await Promise.all(
-      currentAudits.map((audit) =>
-        ctx.db.patch(audit._id, { status: 'outdated' }),
-      ),
-    )
+    await invalidateCurrentAudits(ctx, note.workspaceId)
   },
 })
 

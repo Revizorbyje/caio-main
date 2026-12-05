@@ -13,44 +13,6 @@ import {
   formatBusinessMemory,
 } from './prompts'
 
-export const retrieveWorkspaceContext = action({
-  args: {
-    workspaceId: v.id('workspaces'),
-    query: v.string(),
-    limit: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const access = await ctx.runQuery(internal.guards.workspaceAccess, {
-      workspaceId: args.workspaceId,
-    })
-    if (!access) {
-      throw new Error('Workspace access denied')
-    }
-
-    const { text, results, entries } = await rag.search(ctx, {
-      namespace: workspaceNamespace(args.workspaceId),
-      query: args.query,
-      limit: args.limit ?? 8,
-      vectorScoreThreshold: 0.1,
-    })
-
-    const entryTitles = new Map(
-      entries.map((entry) => [entry.entryId, entry.title ?? 'Document']),
-    )
-
-    return {
-      contextText: text,
-      citations: results.map((result) => ({
-        documentTitle: entryTitles.get(result.entryId) ?? 'Document',
-        excerpt: result.content
-          .map((chunk) => chunk.text)
-          .join('\n')
-          .slice(0, 300),
-      })),
-    }
-  },
-})
-
 // Note: no zod .min()/.max() here — some OpenRouter upstreams (e.g. Bedrock)
 // reject JSON Schema number bounds. Scores are clamped after generation.
 const auditSchema = z.object({

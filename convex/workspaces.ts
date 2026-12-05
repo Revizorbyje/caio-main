@@ -4,7 +4,6 @@ import { requireUser } from './lib/auth'
 import { now, uuid } from './lib/ids'
 import { requireRole } from './lib/rbac'
 import { ensureCreditAccount } from './lib/credits'
-import { workspaceRole } from './schema'
 
 function slugify(value: string) {
   return value
@@ -75,22 +74,6 @@ export const create = mutation({
   },
 })
 
-export const update = mutation({
-  args: {
-    workspaceId: v.id('workspaces'),
-    name: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'admin')
-
-    await ctx.db.patch(args.workspaceId, {
-      name: args.name,
-      updatedAt: now(),
-    })
-  },
-})
-
 export const listMembers = query({
   args: { workspaceId: v.id('workspaces') },
   handler: async (ctx, args) => {
@@ -108,27 +91,5 @@ export const listMembers = query({
         user: await ctx.db.get(membership.userId),
       })),
     )
-  },
-})
-
-export const setMemberRole = mutation({
-  args: {
-    workspaceId: v.id('workspaces'),
-    membershipId: v.id('memberships'),
-    role: workspaceRole,
-  },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'owner')
-
-    const membership = await ctx.db.get(args.membershipId)
-    if (!membership || membership.workspaceId !== args.workspaceId) {
-      throw new Error('Membership not found')
-    }
-
-    await ctx.db.patch(args.membershipId, {
-      role: args.role,
-      updatedAt: now(),
-    })
   },
 })

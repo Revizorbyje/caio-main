@@ -40,6 +40,7 @@ export default defineSchema({
     phone: v.optional(v.string()),
     phoneVerificationTime: v.optional(v.number()),
     isAnonymous: v.optional(v.boolean()),
+    platformRole: v.optional(v.literal('admin')),
     createdAt: v.optional(v.number()),
     updatedAt: v.optional(v.number()),
   })
@@ -87,11 +88,8 @@ export default defineSchema({
     mimeType: v.string(),
     byteSize: v.number(),
     storageId: v.optional(v.id('_storage')),
-    r2Key: v.optional(v.string()),
-    r2Bucket: v.optional(v.string()),
     status: documentStatus,
     statusReason: v.optional(v.string()),
-    contentHash: v.optional(v.string()),
     ragEntryId: v.optional(v.string()),
     extractedTextPreview: v.optional(v.string()),
     createdAt: v.number(),
@@ -109,7 +107,6 @@ export default defineSchema({
     text: v.string(),
     tokenCount: v.optional(v.number()),
     citationLabel: v.string(),
-    ragChunkId: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index('by_workspace', ['workspaceId'])

@@ -1,6 +1,5 @@
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { mutation, query } from './_generated/server'
-import { v } from 'convex/values'
 import { now, uuid } from './lib/ids'
 import { userProfileFromIdentity } from './lib/auth'
 
@@ -53,12 +52,5 @@ export const ensureCurrentUser = mutation({
       updatedAt: timestamp,
     })
     return userId
-  },
-})
-
-export const getById = query({
-  args: { userId: v.id('users') },
-  handler: async (ctx, args) => {
-    return await ctx.db.get(args.userId)
   },
 })

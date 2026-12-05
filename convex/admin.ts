@@ -1,37 +1,42 @@
-// convex/admin.ts
-// All queries/mutations here are gated to the hardcoded admin email.
-// Only vineetpjoshi.71@gmail.com can call these.
-
 import { ConvexError, v } from 'convex/values'
-import { mutation, query } from './_generated/server'
+import { internalMutation, mutation, query } from './_generated/server'
+import type { MutationCtx, QueryCtx } from './_generated/server'
 import { getAuthUserId } from '@convex-dev/auth/server'
 import { adjustCredits } from './lib/credits'
-import { now, uuid } from './lib/ids'
 
-const ADMIN_EMAIL = 'vineetpjoshi.71@gmail.com'
-
-async function requireAdmin(ctx: { auth: any; db: any }) {
+async function requirePlatformAdmin(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx)
   if (!userId) throw new ConvexError('NOT_AUTHENTICATED')
   const user = await ctx.db.get(userId)
-  if (!user || user.email !== ADMIN_EMAIL) throw new ConvexError('NOT_ADMIN')
+  if (!user || user.platformRole !== 'admin') {
+    throw new ConvexError('NOT_ADMIN')
+  }
   return user
 }
+
+export const setPlatformRole = internalMutation({
+  args: {
+    userId: v.id('users'),
+    platformRole: v.optional(v.literal('admin')),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.userId, { platformRole: args.platformRole })
+  },
+})
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
 export const listUsers = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx)
+    await requirePlatformAdmin(ctx)
     const users = await ctx.db.query('users').order('desc').take(500)
-    // Attach workspace count per user
     const result = await Promise.all(
       users.map(async (u) => {
         const memberships = await ctx.db
           .query('memberships')
-          .withIndex('by_user', (q: any) => q.eq('userId', u._id))
-          .collect()
+          .withIndex('by_user', (q) => q.eq('userId', u._id))
+          .take(100)
         return { ...u, workspaceCount: memberships.length }
       }),
     )
@@ -44,7 +49,7 @@ export const listUsers = query({
 export const listWorkspaces = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx)
+    await requirePlatformAdmin(ctx)
     const workspaces = await ctx.db.query('workspaces').order('desc').take(200)
     const result = await Promise.all(
       workspaces.map(async (ws) => {
@@ -52,18 +57,18 @@ export const listWorkspaces = query({
         const docCount = (
           await ctx.db
             .query('documents')
-            .withIndex('by_workspace', (q: any) => q.eq('workspaceId', ws._id))
-            .collect()
+            .withIndex('by_workspace', (q) => q.eq('workspaceId', ws._id))
+            .take(500)
         ).length
         const auditCount = (
           await ctx.db
             .query('audits')
-            .withIndex('by_workspace', (q: any) => q.eq('workspaceId', ws._id))
-            .collect()
+            .withIndex('by_workspace', (q) => q.eq('workspaceId', ws._id))
+            .take(500)
         ).length
         const creditAccount = await ctx.db
           .query('creditAccounts')
-          .withIndex('by_workspace', (q: any) => q.eq('workspaceId', ws._id))
+          .withIndex('by_workspace', (q) => q.eq('workspaceId', ws._id))
           .unique()
         return {
           ...ws,
@@ -84,7 +89,7 @@ export const listWorkspaces = query({
 export const listPayments = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx)
+    await requirePlatformAdmin(ctx)
     const payments = await ctx.db.query('payments').order('desc').take(300)
     const result = await Promise.all(
       payments.map(async (p) => {
@@ -109,12 +114,11 @@ export const grantCredits = mutation({
     credits: v.number(),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx)
-    const adminUser = await requireAdmin(ctx)
+    const adminUser = await requirePlatformAdmin(ctx)
     await adjustCredits(ctx, {
       workspaceId: args.workspaceId,
       delta: args.credits,
-      reason: 'purchase', // closest available reason
+      reason: 'purchase',
       userId: adminUser._id,
     })
     return { ok: true }
@@ -126,10 +130,7 @@ export const grantCredits = mutation({
 export const listInvites = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx)
-    // Onboarding requests are stored as pending memberships with invitedEmail set
-    // but no userId matched yet, OR we surface all users sorted by createdAt
-    // as a proxy (since CAIO is invite-only, every user was manually let in).
+    await requirePlatformAdmin(ctx)
     const users = await ctx.db.query('users').order('desc').take(500)
     return users.map((u) => ({
       _id: u._id,
@@ -140,14 +141,12 @@ export const listInvites = query({
   },
 })
 
-// ── Admin workspace (unlimited credits for Vineet) ─────────────────────────
-// Call this once after first sign-in to top up your own workspace to 9999.
+// ── Admin workspace top-up ─────────────────────────────────────────────────
 
 export const topUpAdminWorkspace = mutation({
   args: { workspaceId: v.id('workspaces') },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx)
-    // Set balance to 9999 by inserting a large grant
+    await requirePlatformAdmin(ctx)
     const creditAccount = await ctx.db
       .query('creditAccounts')
       .withIndex('by_workspace', (q) => q.eq('workspaceId', args.workspaceId))

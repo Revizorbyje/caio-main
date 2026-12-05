@@ -1,7 +1,7 @@
 import { convexAuth } from "@convex-dev/auth/server";
 import { Password } from "@convex-dev/auth/providers/Password";
 import { ConvexError, v } from "convex/values";
-import { action, mutation } from "./_generated/server";
+import { action } from "./_generated/server";
 import { api } from "./_generated/api";
 
 export const {
@@ -66,29 +66,5 @@ export const signIn = action({
 
       throw new ConvexError(code);
     }
-  },
-});
-
-/**
- * ONE-TIME BOOTSTRAP: Delete auth records for an email so the owner can
- * re-register with a new password. Protected by a hardcoded secret token.
- * Call from browser console:
- *   await convex.mutation("auth:deleteAuthForEmail", { email: "you@example.com", token: "caio-bootstrap-2026" })
- */
-export const deleteAuthForEmail = mutation({
-  args: { email: v.string(), token: v.string() },
-  handler: async (ctx, { email, token }) => {
-    if (token !== "caio-bootstrap-2026") {
-      throw new ConvexError("INVALID_TOKEN");
-    }
-    const normalizedEmail = email.trim().toLowerCase();
-    const users = await ctx.db
-      .query("users")
-      .withIndex("email", (q) => q.eq("email", normalizedEmail))
-      .collect();
-    for (const user of users) {
-      await ctx.db.delete(user._id);
-    }
-    return { deleted: users.length };
   },
 });

@@ -26,12 +26,7 @@ export const Route = createFileRoute('/app/$workspaceId/chat')({
 })
 
 function chatEndpoint() {
-  const site = (import.meta as any).env.VITE_CONVEX_SITE_URL as
-    | string
-    | undefined
-  if (site) return `${site.replace(/\/$/, '')}/api/chat`
-  const cloud = (import.meta as any).env.VITE_CONVEX_URL as string
-  return `${cloud.replace('.convex.cloud', '.convex.site')}/api/chat`
+  return '/api/chat'
 }
 
 function ChatPage() {

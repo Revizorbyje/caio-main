@@ -13,6 +13,8 @@ import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as AppRouteRouteImport } from './routes/app/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as AppWorkspaceIdRouteRouteImport } from './routes/app/$workspaceId/route'
 import { Route as AppWorkspaceIdWriteRouteImport } from './routes/app/$workspaceId/write'
 import { Route as AppWorkspaceIdSettingsRouteImport } from './routes/app/$workspaceId/settings'
@@ -39,6 +41,16 @@ const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppRouteRoute,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/admin/',
+  path: '/admin/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiChatRoute = ApiChatRouteImport.update({
+  id: '/api/chat',
+  path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppWorkspaceIdRouteRoute = AppWorkspaceIdRouteRouteImport.update({
   id: '/$workspaceId',
@@ -76,6 +88,8 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/app/$workspaceId': typeof AppWorkspaceIdRouteRouteWithChildren
+  '/api/chat': typeof ApiChatRoute
+  '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
   '/app/$workspaceId/audit': typeof AppWorkspaceIdAuditRoute
   '/app/$workspaceId/chat': typeof AppWorkspaceIdChatRoute
@@ -87,6 +101,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRoute
   '/app/$workspaceId': typeof AppWorkspaceIdRouteRouteWithChildren
+  '/api/chat': typeof ApiChatRoute
+  '/admin': typeof AdminIndexRoute
   '/app': typeof AppIndexRoute
   '/app/$workspaceId/audit': typeof AppWorkspaceIdAuditRoute
   '/app/$workspaceId/chat': typeof AppWorkspaceIdChatRoute
@@ -100,6 +116,8 @@ export interface FileRoutesById {
   '/app': typeof AppRouteRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/app/$workspaceId': typeof AppWorkspaceIdRouteRouteWithChildren
+  '/api/chat': typeof ApiChatRoute
+  '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
   '/app/$workspaceId/audit': typeof AppWorkspaceIdAuditRoute
   '/app/$workspaceId/chat': typeof AppWorkspaceIdChatRoute
@@ -114,6 +132,8 @@ export interface FileRouteTypes {
     | '/app'
     | '/onboarding'
     | '/app/$workspaceId'
+    | '/api/chat'
+    | '/admin/'
     | '/app/'
     | '/app/$workspaceId/audit'
     | '/app/$workspaceId/chat'
@@ -125,6 +145,8 @@ export interface FileRouteTypes {
     | '/'
     | '/onboarding'
     | '/app/$workspaceId'
+    | '/api/chat'
+    | '/admin'
     | '/app'
     | '/app/$workspaceId/audit'
     | '/app/$workspaceId/chat'
@@ -137,6 +159,8 @@ export interface FileRouteTypes {
     | '/app'
     | '/onboarding'
     | '/app/$workspaceId'
+    | '/api/chat'
+    | '/admin/'
     | '/app/'
     | '/app/$workspaceId/audit'
     | '/app/$workspaceId/chat'
@@ -149,6 +173,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRouteRoute: typeof AppRouteRouteWithChildren
   OnboardingRoute: typeof OnboardingRoute
+  ApiChatRoute: typeof ApiChatRoute
+  AdminIndexRoute: typeof AdminIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -180,6 +206,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRouteRoute
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/admin'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/chat': {
+      id: '/api/chat'
+      path: '/api/chat'
+      fullPath: '/api/chat'
+      preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/app/$workspaceId': {
       id: '/app/$workspaceId'
@@ -263,6 +303,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRouteRoute: AppRouteRouteWithChildren,
   OnboardingRoute: OnboardingRoute,
+  ApiChatRoute: ApiChatRoute,
+  AdminIndexRoute: AdminIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

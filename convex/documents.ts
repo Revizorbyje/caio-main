@@ -10,16 +10,18 @@ import type { Id } from './_generated/dataModel'
 import { internal } from './_generated/api'
 import { rag } from './rag'
 import type { EntryId } from '@convex-dev/rag'
-import { requireUser } from './lib/auth'
 import { now, uuid } from './lib/ids'
-import { requireRole } from './lib/rbac'
+import { invalidateCurrentAudits } from './lib/audits'
+import { defaultExtractorRegistry } from './lib/extractors'
+import { requireWorkspaceRole } from './lib/rbac'
 import { documentStatus } from './schema'
+
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 export const list = query({
   args: { workspaceId: v.id('workspaces') },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'member')
+    await requireWorkspaceRole(ctx, args.workspaceId, 'member')
 
     return await ctx.db
       .query('documents')
@@ -32,8 +34,7 @@ export const list = query({
 export const generateUploadUrl = mutation({
   args: { workspaceId: v.id('workspaces') },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'admin')
+    await requireWorkspaceRole(ctx, args.workspaceId, 'admin')
 
     return await ctx.storage.generateUploadUrl()
   },
@@ -48,17 +49,41 @@ export const createUploadRecord = mutation({
     storageId: v.id('_storage'),
   },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
-    await requireRole(ctx, args.workspaceId, user._id, 'admin')
+    const { user } = await requireWorkspaceRole(ctx, args.workspaceId, 'admin')
+
+    const trimmedName = args.filename.trim()
+    if (!trimmedName || trimmedName.length > 255) {
+      throw new Error('Invalid filename')
+    }
+    if (!defaultExtractorRegistry.resolve(args.mimeType, trimmedName)) {
+      throw new Error(
+        `Unsupported file type "${args.mimeType}". Supported: PDF, DOCX, TXT, Markdown, CSV, JSON, HTML.`,
+      )
+    }
+    if (args.byteSize <= 0 || args.byteSize > MAX_UPLOAD_BYTES) {
+      throw new Error(
+        `File size must be between 1 byte and ${MAX_UPLOAD_BYTES} bytes`,
+      )
+    }
+
+    const stored = await ctx.db.system.get('_storage', args.storageId)
+    if (!stored) {
+      throw new Error('Uploaded file was not found in storage')
+    }
+    if (stored.size <= 0 || stored.size > MAX_UPLOAD_BYTES) {
+      throw new Error(
+        `Stored file size exceeds limit of ${MAX_UPLOAD_BYTES} bytes`,
+      )
+    }
 
     const timestamp = now()
     const documentId = await ctx.db.insert('documents', {
       uuid: uuid(),
       workspaceId: args.workspaceId,
       uploadedByUserId: user._id,
-      filename: args.filename,
+      filename: trimmedName,
       mimeType: args.mimeType,
-      byteSize: args.byteSize,
+      byteSize: stored.size,
       storageId: args.storageId,
       status: 'processing',
       createdAt: timestamp,
@@ -76,12 +101,11 @@ export const createUploadRecord = mutation({
 export const remove = mutation({
   args: { documentId: v.id('documents') },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx)
     const document = await ctx.db.get(args.documentId)
     if (!document) {
       return
     }
-    await requireRole(ctx, document.workspaceId, user._id, 'admin')
+    await requireWorkspaceRole(ctx, document.workspaceId, 'admin')
 
     await deleteChunks(ctx, args.documentId)
     if (document.storageId) {
@@ -128,18 +152,7 @@ export const internalSetStatus = internalMutation({
 
     // A document becoming ready invalidates current audit versions.
     if (args.status === 'ready') {
-      const currentAudits = await ctx.db
-        .query('auditVersions')
-        .withIndex('by_workspace_status', (q) =>
-          q.eq('workspaceId', document.workspaceId).eq('status', 'current'),
-        )
-        .take(100)
-
-      await Promise.all(
-        currentAudits.map((audit) =>
-          ctx.db.patch(audit._id, { status: 'outdated' }),
-        ),
-      )
+      await invalidateCurrentAudits(ctx, document.workspaceId)
     }
   },
 })

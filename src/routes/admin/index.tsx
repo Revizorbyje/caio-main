@@ -1,6 +1,6 @@
 // src/routes/admin/index.tsx
 import { useState } from 'react'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useMutation } from 'convex/react'
 import { useConvexAuth } from '@convex-dev/auth/react'
 import { api } from '@/../../convex/_generated/api'
@@ -29,10 +29,6 @@ function AdminPage() {
 
   if (isLoading) return <div className="admin-center">Loading…</div>
   if (!isAuthenticated) return <div className="admin-center">Sign in first at <a href="/onboarding">/onboarding</a></div>
-
-  // Error boundary: if any query throws NOT_ADMIN, show gate
-  const isAdminError = (v: unknown) =>
-    v === undefined ? false : false // queries return undefined while loading; errors bubble as thrown
 
   async function handleGrant() {
     try {

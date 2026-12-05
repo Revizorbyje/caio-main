@@ -1,5 +1,6 @@
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { requireUser } from './auth'
 
 type DbCtx = QueryCtx | MutationCtx
 type Role = Doc<'memberships'>['role']
@@ -42,4 +43,15 @@ export async function requireRole(
   }
 
   return membership
+}
+
+/** Authenticates the current user and verifies minimum workspace role in one call. */
+export async function requireWorkspaceRole(
+  ctx: DbCtx,
+  workspaceId: Id<'workspaces'>,
+  minimumRole: Role,
+) {
+  const user = await requireUser(ctx)
+  const membership = await requireRole(ctx, workspaceId, user._id, minimumRole)
+  return { user, membership }
 }

@@ -102,7 +102,7 @@ function AuthScreen() {
         })
         setResetSent(true)
         setScreen('resetConfirm')
-      } else if (screen === 'resetConfirm') {
+      } else {
         // Submit code + new password
         await signIn('password', {
           email: email.trim().toLowerCase(),
